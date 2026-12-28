@@ -22,3 +22,43 @@
 1. Delivered Orders - used COUNTD so that distinct order ids are considered instead of repeated order ids from the order_items table.
 2. Showcased currency figures in lakhs to fit the Indian business context; created two separate calculated fields for gross revenue and gross revenue (in lakhs) so the gross margin % can be calculated on raw numbers [gross revenue] for accurate figures.
 3. The category filter is not applicable for the ‘Fish Spoilage by SLA’ chart to keep the essence of the information that particular chart is supposed to show, i.e., not for other categories.
+
+---
+
+## SQL Analysis & Key Findings (DuckDB)
+
+# Data Quality Audit (sql/01_data_audit.sql):
+1. Zero duplicate primary keys (‘order_id’, ‘customer_id’)
+2. Zero orphan line items via ‘LEFT JOIN...IS NULL’ anti-joins
+3. Zero nulls in delivery_time_mins column by order_status
+4. Zero invalid quantities, prices, or negative discounts
+
+# Creating View (sql/02_views.sql):
+Deriving columns from orders and order_items to create order_economics view. order_month column is created to further calculate monthly difference for the cohort retention analysis, hence helps in keeping the downstream queries consistent. This view also has gross revenue, net revenue and cogs for each unique order.
+
+# Cohort Retention (sql/03_cohort_retention.sql): of the customers who placed their first delivered order in Month X, what % returned in subsequent months?
+1. min(order_month) for cohort division
+2. datediff(‘month’,initial_month,subsequent_month) for cohort age
+3. first_value() window functions for month 0 to get cohort_size
+Cohort-wise Retention rate percent range for subsequent months:
+- Nov 2025: 45-55%
+- Dec 2025: 41-52%
+- Jan 2026: 38-48%
+- Feb 2026: 36-48%
+- Mar 2026: 32-43%
+- Apr 2026: 33-39%
+- May 2026: 36-43%
+- Jun 2026: 30-37%
+- Jul 2026: 29-34%
+- Aug 2026: 26-27%
+- Sep 2026: 21% for next month
+- Oct 2026: Last month
+             The retention rate has decreased for the later cohort months. The stabilized cohort count is 150-170 new customers/month (Feb-Jun 2026, having 33-38% month 1 retention), retention slipped from 29% (Jul) to 27.6%(Aug) to 21.1%(Sep) for month 1. Importantly, Nov-Dec 2025 cohorts are inflated because of left censoring. These existing repeat buyers might have placed their first order in Oct 2025 or before.
+
+# RFM Segmentation on delivered orders (sql/04_rfm_segmentation.sql):
+1. Recency, frequency, and monetary values are used to calculate scores using the ntile(4) window function. Based on the scores, customers are divided into 4 segments.
+2. ‘Champions’ and ‘Loyal’ are 50% of the total customers, generating 82.3% of net revenue (₹77.38L of ₹94.03L). Though the customer count for ‘Low Value’ customers is the most, it gets to this bucket because of low order frequency. They can be pushed to the ‘Loyal’ customers bucket by implementing strategies to increase their order volume count. Customers in the ‘At Risk’ bucket clearly show that they have either moved to an alternative option or simply were occasional buyers. This should be further investigated in v2.
+
+
+
+
